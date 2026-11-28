@@ -3,29 +3,53 @@ __pycache__/
 *.py[cod]
 *$py.class
 
-# Data & Large Binary Files
-data/raw/
+# Strict Data, Model & Results Guard (Keep only folder .gitkeep placeholders; never commit data/artifacts)
+data/*
+!data/.gitkeep
+!data/raw/
+data/raw/*
+!data/raw/.gitkeep
+!data/processed/
+data/processed/*
+!data/processed/.gitkeep
+
+models/*
+!models/.gitkeep
+
+results/*
+!results/.gitkeep
+
+# Geospatial, Tabular, Raster, Archive & Model Binary Formats (Anywhere in repo)
+*.csv
+*.tsv
 *.parquet
+*.feather
 *.tif
 *.tiff
+*.gpkg
+*.geojson
+*.shp
+*.shx
+*.dbf
+*.prj
+*.cpg
+*.nc
+*.h5
+*.hdf5
+*.npy
+*.npz
+*.zip
+*.tar
+*.gz
+*.7z
 *.pt
 *.pth
 *.pkl
 *.pickle
-*.h5
-*.nc
-*.feather
-*.npy
-*.npz
-
-# Model Artifacts & Outputs
-models/*.pt
-models/*.pth
-models/*.pkl
-models/*.onnx
-results/logs/
-results/figures/
-results/checkpoints/
+*.joblib
+*.onnx
+*.cbm
+*.ubj
 
 # Environment & Secrets
 .env
