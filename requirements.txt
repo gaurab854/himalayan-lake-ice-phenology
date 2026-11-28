@@ -1,0 +1,36 @@
+# Core Data Processing & Tabular
+pandas>=2.0.0
+polars>=0.20.0
+pyarrow>=12.0.0
+
+# Geospatial
+geopandas>=0.14.0
+shapely>=2.0.0
+folium>=0.14.0
+
+# Remote Sensing & Earth Engine
+earthengine-api>=0.1.370
+geemap>=0.30.0
+
+# Machine Learning & Gradient Boosting
+lightgbm>=4.0.0
+xgboost>=2.0.0
+catboost>=1.2.0
+optuna>=3.3.0
+shap>=0.42.0
+
+# Deep Learning & Segmentation
+torch>=2.1.0
+torchvision>=0.16.0
+segmentation-models-pytorch>=0.3.3
+
+# Web Application & Visualization
+streamlit>=1.28.0
+streamlit-folium>=0.16.0
+
+# Configuration & Utilities
+pyyaml>=6.0.0
+
+# Code Quality & Testing
+pytest>=7.4.0
+ruff>=0.1.0

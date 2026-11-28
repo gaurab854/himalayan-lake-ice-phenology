@@ -1,0 +1,326 @@
+# ==============================================================================
+# Himalayan Lake Ice Phenology - Central Configuration
+# Organized in Canonical Pipeline Execution Order (Stages 1 -> 7)
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 1. Project Metadata & Spatial Domain (Central Himalaya)
+# ------------------------------------------------------------------------------
+project:
+  name: "himalayan-lake-ice-phenology"
+  version: "0.1.0"
+  description: "Spatio-temporal ML & Sentinel-2 segmentation to forecast Himalayan lake ice-off shifts, glacial lake expansion, and pre-monsoon runoff anomalies"
+  seed: 42
+
+spatial:
+  bounding_box:
+    lat: [26.5, 31.5]
+    lon: [80.0, 89.0]
+  crs: "EPSG:4326"
+  target_utm_crs: "EPSG:32645"  # UTM Zone 45N
+  river_basins:
+    - Koshi
+    - Gandaki
+    - Karnali
+    - Transboundary-HMA
+
+# ------------------------------------------------------------------------------
+# 2. Validation Schemes (Leak-Free Temporal & Leave-One-Basin-Out Spatial CV)
+# ------------------------------------------------------------------------------
+temporal_splits:
+  baseline_period:
+    start_year: 2002
+    end_year: 2010
+  train:
+    start_year: 2002
+    end_year: 2018
+  val:
+    start_year: 2019
+    end_year: 2020
+  test:
+    start_year: 2021
+    end_year: 2024
+
+# ------------------------------------------------------------------------------
+# 3. Directory Paths & Open Dataset Registry (Stage 1 & Stage 2)
+# ------------------------------------------------------------------------------
+paths:
+  data_raw: "data/raw"
+  data_processed: "data/processed"
+  models: "models"
+  models_baselines: "models/baselines"
+  models_tuned: "models/tuned"
+  results: "results"
+  configs: "configs"
+  notebooks: "notebooks"
+  logs: "results/logs"
+
+datasets:
+  global_lake_ice_phenology:
+    title: "Global annual lake ice phenological dataset 1861-2099"
+    source: "Figshare"
+    doi: "10.6084/m9.figshare.19424801"
+    url: "https://figshare.com/articles/dataset/Global_annual_lake_ice_phenological_dataset_1861-2099/19424801"
+    license: "CC-BY-4.0"
+    is_open: true
+    access: "open"
+    format: "csv"
+    spatial_coverage: "Northern Hemisphere (74,245 lakes)"
+    target_path: "data/raw/phenology/Lake_info_74245lks.csv"
+    processed_path: "data/processed/liccr_filtered_daily.parquet"
+
+  icimod_central_himalaya_lakes:
+    title: "Potentially dangerous glacial lakes in the Koshi, Gandaki, and Karnali river basins"
+    source: "ICIMOD RDS"
+    doi: "10.26066/RDS.1971950"
+    url: "https://rds.icimod.org/metadata/799aab42-e816-4e7d-87bb-8b2147eb6a1a"
+    license: "CC-BY-4.0"
+    is_open: true
+    access: "open"
+    format: "shp_or_geojson"
+    spatial_coverage: "Central Himalaya (Koshi, Gandaki, Karnali basins)"
+    target_path: "data/raw/vector/icimod_glacial_lakes.geojson"
+    processed_path: "data/processed/himalayan_lakes_meta.parquet"
+
+  scidb_nepal_glacial_lakes_2023:
+    title: "A dataset of glacial lakes in Nepal in 2023"
+    source: "Science Data Bank (SciDB)"
+    dataset_id: "adacc7492eb146f58732f14dab728689"
+    url: "https://www.scidb.cn/en/detail?dataSetId=adacc7492eb146f58732f14dab728689"
+    license: "CC-BY-4.0"
+    is_open: true
+    access: "open"
+    format: "shp_or_geojson"
+    spatial_coverage: "Nepal (2,578 automated Sentinel-2 extracted glacial lakes)"
+    target_path: "data/raw/inventories/nepal_glacial_lakes_2023.csv"
+    processed_path: "data/processed/himalayan_lakes_meta.parquet"
+
+  hma_glof_database_essd:
+    title: "A comprehensive and version-controlled database of glacial lake outburst floods in High Mountain Asia"
+    source: "Earth System Science Data (Copernicus)"
+    doi: "10.5194/essd-15-3941-2023"
+    url: "https://essd.copernicus.org/articles/15/3941/2023/"
+    license: "CC-BY-4.0"
+    is_open: true
+    access: "open"
+    format: "csv"
+    spatial_coverage: "High Mountain Asia"
+    target_path: "data/raw/events/hma_glof_database.csv"
+    processed_path: "data/processed/events/central_himalaya_glof_events.parquet"
+
+  era5_land_reanalysis:
+    title: "ERA5-Land hourly and daily aggregated reanalysis"
+    source: "Copernicus Climate Data Store / Google Earth Engine"
+    gee_asset: "ECMWF/ERA5_LAND/DAILY_AGGR"
+    url: "https://cds.climate.copernicus.eu/datasets/reanalysis-era5-land"
+    license: "Copernicus Open Licence"
+    is_open: true
+    access: "open"
+    format: "parquet"
+    spatial_coverage: "Central Himalaya"
+    target_path: "data/processed/era5_daily.parquet"
+    processed_path: "data/processed/era5_daily.parquet"
+
+  zenodo_hma_glacial_lakes:
+    title: "Inventory of Glacial Lakes in High Mountain Asia for the Years 2016 and 2022"
+    source: "Zenodo"
+    doi: "10.5281/zenodo.15324307"
+    url: "https://zenodo.org/records/15324307"
+    license: "Restricted (Requires Author Request)"
+    is_open: false
+    access: "restricted"
+    format: "shp"
+    spatial_coverage: "High Mountain Asia (31,698 glacial lakes)"
+    target_path: "data/raw/vector/zenodo_hma_lakes_2016_2022.zip"
+    processed_path: "data/processed/vector/zenodo_hma_lakes.parquet"
+
+lake_filtering:
+  raw_liccr_dir: "data/raw/liccr"
+  raw_inventories_dir: "data/raw/inventories"
+  output_meta_path: "data/processed/himalayan_lakes_meta.parquet"
+  output_liccr_path: "data/processed/liccr_filtered_daily.parquet"
+  target_lakes_range: [100, 250]
+  basins:
+    - Koshi
+    - Gandaki
+    - Karnali
+    - Transboundary-HMA
+
+# ------------------------------------------------------------------------------
+# 4. ERA5-Land Climate Reanalysis Extraction (Stage 3)
+# ------------------------------------------------------------------------------
+era5_gee:
+  collection: "ECMWF/ERA5_LAND/DAILY_AGGR"
+  buffer_distance_m: 5000  # 5 km buffer around lake centroids
+  start_year: 2002
+  end_year: 2024
+  output_path: "data/processed/era5_daily.parquet"
+  chunks_dir: "data/processed/era5_chunks"
+  max_retries: 3
+  retry_delay_seconds: 5
+  variables:
+    - name: "temperature_2m"
+      description: "Daily mean 2m air temperature"
+      units: "K"
+    - name: "temperature_2m_min"
+      description: "Daily minimum 2m air temperature"
+      units: "K"
+    - name: "temperature_2m_max"
+      description: "Daily maximum 2m air temperature"
+      units: "K"
+    - name: "total_precipitation_sum"
+      description: "Daily total accumulated precipitation"
+      units: "m"
+    - name: "snowfall_sum"
+      description: "Daily accumulated snowfall"
+      units: "m of water equivalent"
+    - name: "surface_solar_radiation_downwards_sum"
+      description: "Daily total downward solar radiation"
+      units: "J/m^2"
+    - name: "snowmelt_sum"
+      description: "Daily total snowmelt"
+      units: "m of water equivalent"
+    - name: "runoff_sum"
+      description: "Daily total surface and sub-surface runoff"
+      units: "m"
+
+era5_land:
+  dataset: "ECMWF/ERA5_LAND/HOURLY"
+  cadence: "daily_aggregated"
+  variables:
+    - name: "2m_temperature"
+      ecmwf_code: "t2m"
+      description: "Air temperature at 2 meters above ground"
+      units: "K"
+    - name: "skin_temperature"
+      ecmwf_code: "skt"
+      description: "Temperature of the surface of the Earth"
+      units: "K"
+    - name: "total_precipitation"
+      ecmwf_code: "tp"
+      description: "Accumulated liquid and frozen water falling to surface"
+      units: "m"
+    - name: "snowfall"
+      ecmwf_code: "sf"
+      description: "Accumulated snow falling to surface"
+      units: "m of water equivalent"
+    - name: "snow_depth"
+      ecmwf_code: "sd"
+      description: "Snow thickness on ground"
+      units: "m"
+    - name: "snow_cover"
+      ecmwf_code: "snowc"
+      description: "Fraction of grid cell covered by snow"
+      units: "%"
+    - name: "surface_solar_radiation_downwards"
+      ecmwf_code: "ssrd"
+      description: "Amount of solar radiation reaching the surface"
+      units: "J/m^2"
+    - name: "surface_thermal_radiation_downwards"
+      ecmwf_code: "strd"
+      description: "Downwelling longwave thermal radiation at surface"
+      units: "J/m^2"
+    - name: "surface_pressure"
+      ecmwf_code: "sp"
+      description: "Atmospheric pressure at surface"
+      units: "Pa"
+    - name: "10m_u_component_of_wind"
+      ecmwf_code: "u10"
+      description: "Eastward component of 10m wind"
+      units: "m/s"
+    - name: "10m_v_component_of_wind"
+      ecmwf_code: "v10"
+      description: "Northward component of 10m wind"
+      units: "m/s"
+
+# ------------------------------------------------------------------------------
+# 5. Satellite Segmentation Settings (Stage 4)
+# ------------------------------------------------------------------------------
+earth_observation:
+  sentinel2:
+    collection: "COPERNICUS/S2_SR_HARMONIZED"
+    cloud_threshold_pct: 20.0
+    bands: ["B2", "B3", "B4", "B8", "B11"]
+    indices: ["NDWI", "MNDWI", "NDSI"]
+    ndwi_threshold: 0.2
+    ndsi_threshold: 0.4
+    patches_dir: "data/processed/s2_patches"
+    overlays_dir: "results/segmentation"
+    spotlight_lakes:
+      - { lake_id: "HMA_L001", name: "Tsho_Rolpa", lat: 27.854, lon: 86.476, basin: "Koshi" }
+      - { lake_id: "HMA_L002", name: "Imja_Tsho", lat: 27.901, lon: 86.926, basin: "Koshi" }
+      - { lake_id: "HMA_L003", name: "Thulagi_Lake", lat: 28.498, lon: 84.482, basin: "Gandaki" }
+      - { lake_id: "HMA_L005", name: "Paiku_Tso", lat: 28.916, lon: 85.583, basin: "Transboundary-HMA" }
+
+# ------------------------------------------------------------------------------
+# 6. Feature Engineering Settings (Stage 5)
+# ------------------------------------------------------------------------------
+features:
+  daily_panel_path: "data/processed/daily_panel.parquet"
+  annual_panel_path: "data/processed/annual_panel.parquet"
+  rolling_windows_days: [7, 30]
+  pre_breakup_cutoff_month: 5  # Strictly Jan-May + prior Dec to prevent post-breakup leakage
+  annual_targets:
+    - "BUE_doy"
+    - "premonsoon_runoff_anomaly"
+  daily_target: "Final_LIC"
+
+# ------------------------------------------------------------------------------
+# 7. Model Hyperparameters & Tuning (Stage 6)
+# ------------------------------------------------------------------------------
+models:
+  segmentation:
+    architecture: "Unet"
+    encoder_name: "resnet34"
+    encoder_weights: "imagenet"
+    in_channels: 5  # B2, B3, B4, B8, B11
+    classes: 3      # 0: Land, 1: Open Water, 2: Ice / Snow
+    activation: null
+    loss: "dice_focal"
+    optimizer:
+      name: "adamw"
+      lr: 0.0003
+      weight_decay: 0.0001
+    training:
+      batch_size: 16
+      num_workers: 4
+      epochs: 50
+      early_stopping_patience: 10
+      img_size: [128, 128]
+
+  phenology:
+    lightgbm:
+      n_estimators: 1000
+      learning_rate: 0.03
+      num_leaves: 31
+      max_depth: 6
+      subsample: 0.8
+      colsample_bytree: 0.8
+      reg_alpha: 0.1
+      reg_lambda: 1.0
+      random_state: 42
+      early_stopping_rounds: 50
+
+    xgboost:
+      n_estimators: 1000
+      learning_rate: 0.03
+      max_depth: 6
+      subsample: 0.8
+      colsample_bytree: 0.8
+      reg_alpha: 0.1
+      reg_lambda: 1.0
+      random_state: 42
+      early_stopping_rounds: 50
+
+    catboost:
+      iterations: 1000
+      learning_rate: 0.03
+      depth: 6
+      l2_leaf_reg: 3.0
+      random_seed: 42
+      early_stopping_rounds: 50
+
+  optuna:
+    n_trials: 100
+    timeout_seconds: 7200
+    sampler: "TPESampler"

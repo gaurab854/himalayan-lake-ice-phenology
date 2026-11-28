@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "himalayan-lake-ice-phenology"
+version = "0.1.0"
+description = "Spatio-temporal ML & Sentinel-2 segmentation to forecast Himalayan lake ice-off shifts, expansion, and pre-monsoon runoff"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-ra -q"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 105
+exclude = [".git", ".venv", "venv", "__pycache__", "notebooks"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP"]
+ignore = ["E501"]

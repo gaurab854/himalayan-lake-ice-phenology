@@ -1,0 +1,58 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Data & Large Binary Files
+data/raw/
+*.parquet
+*.tif
+*.tiff
+*.pt
+*.pth
+*.pkl
+*.pickle
+*.h5
+*.nc
+*.feather
+*.npy
+*.npz
+
+# Model Artifacts & Outputs
+models/*.pt
+models/*.pth
+models/*.pkl
+models/*.onnx
+results/logs/
+results/figures/
+results/checkpoints/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Virtual Environments
+venv/
+.venv/
+env/
+ENV/
+
+# Jupyter Notebooks Checkpoints
+.ipynb_checkpoints/
+
+# IDE & Editor Configurations
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+
+# Testing & Coverage Caches
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Operating System Files
+.DS_Store
+Thumbs.db
