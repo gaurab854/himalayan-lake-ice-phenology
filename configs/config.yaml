@@ -234,18 +234,34 @@ era5_land:
       units: "m/s"
 
 # ------------------------------------------------------------------------------
-# 5. Satellite Segmentation Settings (Stage 4)
+# 5. Satellite Segmentation & Multi-Basin LOBO-CV Patches (Stage 4)
 # ------------------------------------------------------------------------------
 earth_observation:
   sentinel2:
     collection: "COPERNICUS/S2_SR_HARMONIZED"
     cloud_threshold_pct: 20.0
     bands: ["B2", "B3", "B4", "B8", "B11"]
+    physics_channels: ["DEM_norm", "Temp2m_norm"]
     indices: ["NDWI", "MNDWI", "NDSI"]
     ndwi_threshold: 0.2
     ndsi_threshold: 0.4
     patches_dir: "data/processed/s2_patches"
+    manifest_path: "data/processed/s2_patches/patch_manifest.parquet"
     overlays_dir: "results/segmentation"
+    lobo_patches:
+      lakes_per_basin: 20
+      img_size: 128
+      val_lake_fraction: 0.15
+      basins:
+        - "Koshi"
+        - "Gandaki"
+        - "Karnali"
+        - "Transboundary-HMA"
+      seasons:
+        - { name: "winter_frozen", doy: 20 }
+        - { name: "spring_breakup", doy: 108 }
+        - { name: "summer_open", doy: 195 }
+        - { name: "autumn_freezeup", doy: 325 }
     spotlight_lakes:
       - { lake_id: "HMA_L001", name: "Tsho_Rolpa", lat: 27.854, lon: 86.476, basin: "Koshi" }
       - { lake_id: "HMA_L002", name: "Imja_Tsho", lat: 27.901, lon: 86.926, basin: "Koshi" }
@@ -270,22 +286,30 @@ features:
 # ------------------------------------------------------------------------------
 models:
   segmentation:
-    architecture: "Unet"
+    architecture: "HimalayanUNet"  # Options: "HimalayanUNet" or "smp_unet"
     encoder_name: "resnet34"
     encoder_weights: "imagenet"
-    in_channels: 5  # B2, B3, B4, B8, B11
-    classes: 3      # 0: Land, 1: Open Water, 2: Ice / Snow
+    channel_mode: "physics_7"      # Options: "physics_7" (S2+DEM+Temp) or "optical_5" (S2 only)
+    in_channels: 7                 # 5 optical (B2,B3,B4,B8,B11) + 2 physics (DEM_norm, Temp2m_norm)
+    base_filters: 32               # Encoder stages: 32 -> 64 -> 128 -> 256, Bottleneck: 512
+    dropout: 0.15
+    classes: 3                     # 0: Land/Moraine, 1: Open Water, 2: Lake Ice/Snow
     activation: null
-    loss: "dice_focal"
+    loss:
+      name: "dice_focal"
+      dice_weight: 0.6
+      focal_weight: 0.4
+      focal_gamma: 2.0
+      class_weights: [0.4, 1.3, 1.3]
     optimizer:
       name: "adamw"
-      lr: 0.0003
+      lr: 0.0005
       weight_decay: 0.0001
     training:
       batch_size: 16
-      num_workers: 4
-      epochs: 50
-      early_stopping_patience: 10
+      num_workers: 2
+      epochs: 35
+      early_stopping_patience: 8
       img_size: [128, 128]
 
   phenology:

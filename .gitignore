@@ -44,6 +44,7 @@ results/*
 *.7z
 *.pt
 *.pth
+*.ckpt
 *.pkl
 *.pickle
 *.joblib
@@ -51,10 +52,18 @@ results/*
 *.cbm
 *.ubj
 
-# Environment & Secrets
+# Environment, Credentials & Secrets
 .env
 .env.*
 !.env.example
+kaggle.json
+*credentials*.json
+*service_account*.json
+secrets.*
+*.pem
+*.key
+*.p12
+.gee*
 
 # Virtual Environments
 venv/
@@ -62,7 +71,10 @@ venv/
 env/
 ENV/
 
-# Jupyter Notebooks Checkpoints
+# Jupyter Notebooks & Checkpoints (keep training notebooks strictly local)
+*.ipynb
+notebooks/*
+!notebooks/.gitkeep
 .ipynb_checkpoints/
 
 # IDE & Editor Configurations

@@ -87,7 +87,8 @@ def generate_mock_era5_daily_year(
     rng = np.random.default_rng(42 + year)
 
     # Broadcast shapes: (n_lakes, days_in_year)
-    temp_offset = (-0.0065 * (elevs - 1000.0) - 0.35 * (lats - 28.0))[:, None]
+    # Central Himalaya reference: ~21.0 C annual mean at 1000 m, 28 N with -6.5 C/km lapse rate
+    temp_offset = (21.0 - 0.0065 * (elevs - 1000.0) - 0.35 * (lats - 28.0))[:, None]
     seasonal_cycle = (12.5 * np.sin(2.0 * np.pi * (doys - 105.0) / 365.0))[None, :]
     daily_noise = rng.normal(0.0, 1.4, size=(n_lakes, days_in_year))
 

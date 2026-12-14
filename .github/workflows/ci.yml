@@ -1,0 +1,46 @@
+name: CI — Tests & Code Quality
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install core test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy pandas pyarrow pyyaml matplotlib scikit-learn pytest ruff
+
+      - name: Enforce code-only repository guard (no committed datasets or binaries)
+        run: |
+          BAD_FILES=$(git ls-files '*.parquet' '*.csv' '*.npy' '*.npz' '*.tif' '*.tiff' '*.pt' '*.pth' '*.ckpt' '*.pkl' '*.zip' '*.ipynb')
+          if [ -n "$BAD_FILES" ]; then
+            echo "ERROR: Data or model binaries tracked in git:"
+            echo "$BAD_FILES"
+            exit 1
+          fi
+
+      - name: Lint with Ruff
+        run: ruff check src tests app
+
+      - name: Run unit & anti-leakage test suite
+        run: pytest -v
+
+      - name: Run fast end-to-end smoke-test pipeline
+        run: python -m src.pipeline --stage all --smoke-test

@@ -18,6 +18,9 @@ _project_root = Path(__file__).resolve().parent.parent.parent
 if str(_project_root) not in sys.path:
     sys.path.insert(0, str(_project_root))
 
+import matplotlib
+
+matplotlib.use("Agg")
 from matplotlib.colors import ListedColormap
 import matplotlib.pyplot as plt
 import numpy as np

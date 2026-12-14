@@ -15,11 +15,28 @@ __all__: list[str] = [
     "LakeIceSegmenter",
     "save_segmentation_overlay",
     "run_segmentation_pipeline",
+    "assign_elevation_band",
+    "select_stratified_lakes",
+    "synthesize_lake_physics_patch",
+    "build_multi_basin_patches",
+    "get_lobo_splits",
+    "MultiBasinSentinelDataset",
 ]
 
 
 def __getattr__(name: str) -> Any:
     """Lazy-load segmentation symbols to avoid runpy warnings under `python -m`."""
+    if name in {
+        "assign_elevation_band",
+        "select_stratified_lakes",
+        "synthesize_lake_physics_patch",
+        "build_multi_basin_patches",
+        "get_lobo_splits",
+        "MultiBasinSentinelDataset",
+    }:
+        from src.segmentation import build_basin_patches
+
+        return getattr(build_basin_patches, name)
     if name in __all__:
         from src.segmentation import sentinel_water_ice
 

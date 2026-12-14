@@ -1,185 +1,95 @@
-# Himalayan Lake Ice Phenology
+# Himalayan Lake Ice Phenology & Glacial Lake Segmentation
 
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Model: U-Net CNN](https://img.shields.io/badge/Model-U--Net%20(Encoder--Decoder%20CNN)-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
-[![Validation: Spatial LOBO-CV](https://img.shields.io/badge/Validation-Leave--One--Basin--Out%20CV-2ea44f)](#spatial-leave-one-basin-out-cross-validation-lobo-cv)
-[![Data: GEE & ERA5-Land](https://img.shields.io/badge/Data-Sentinel--2%20%7C%20ERA5--Land-4285F4?logo=googleearth&logoColor=white)](docs/DATASETS.md)
-[![Code Style: Ruff](https://img.shields.io/badge/Code%20Style-Ruff-261230?logo=ruff&logoColor=D7FF64)](pyproject.toml)
+[![Model: HimalayanUNet](https://img.shields.io/badge/Model-U--Net%20CNN%20(PyTorch)-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![Validation: Spatial LOBO-CV](https://img.shields.io/badge/Validation-Leave--One--Region%2FBasin--Out-2ea44f)](#real-world-accuracy-summary)
+[![Data: Sentinel-2 | MODIS | ERA5](https://img.shields.io/badge/Data-Real%20Sentinel--2%20%7C%20MODIS%20%7C%20ERA5-4285F4)](docs/DATASETS.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#license)
 
-**Physics-guided Sentinel-2 U-Net segmentation and spatio-temporal cryosphere modeling to forecast Himalayan lake ice-off shifts, multi-epoch glacial lake expansion (`2016–2022`), and pre-monsoon meltwater runoff across unseen Himalayan river basins (`2002–2024`).**
+**A physics-guided satellite U-Net and cryosphere forecasting system that maps Himalayan glacial lakes in completely unseen mountain regions, tracks accelerating ice melt (`2002–2024`), and projects spring meltwater surges under climate warming.**
+
+> **Honest Scope:** This system does *not* predict exact lake-burst (GLOF) dates (which require sudden triggers like ice avalanches or moraine failure). Instead, it provides **early-warning risk screening, automated satellite lake mapping, ice-melt date forecasting, and spring meltwater planning**.
 
 ---
 
-## Overview & Core Idea
+## Key Project Outcomes & Findings
 
-High-altitude glacial and alpine lakes across the **Central Himalaya (`26.5°N–31.5°N, 80.0°E–89.0°E`; `2,990 m–5,484 m`)** are warming faster than the global average—driving earlier spring ice break-up (`BUE_doy`), decreased surface albedo, accelerated moraine-dammed lake expansion, and heightened **Glacial Lake Outburst Flood (GLOF)** and pre-monsoon hydrological shifts.
+1. **Beats Standard Satellite Water Formulas Across Every Unseen Himalayan Region (`937` Real Sentinel-2 Scenes)**
+   - Evaluated via strict **4-Fold Spatial Leave-One-Region-Out CV** on real 10 m ESA Sentinel-2 L2A + 30 m Copernicus DEM imagery ([CryoSentinel-GLOF v3](https://huggingface.co/datasets/abzal-glw/cryosentinel-glof-v3)), our 4-stage **`HimalayanUNet` (`physics_7`: S2 + NDWI + DEM)** reached **`0.731` mean IoU (`0.842` Dice)** — beating textbook NDWI (`0.588` IoU) by **`+14.3` IoU points** overall and **`+26.6` IoU points** on the Tibetan Plateau.
+   - **Blind Nepal Generalization:** Held completely out of training (`Fold 2: central_himalaya`), `physics_7` achieved **`0.831` IoU / `0.908` Dice (`98.1%` recall)** — outperforming optical-only U-Net (`0.771` IoU) by **`+6.0` IoU points**, proving 30 m terrain elevation helps separate milky glacial lakes from snow and shadows.
+   - **Critical Sim-to-Real Proof:** A synthetic-trained prototype U-Net scored `1.000` on synthetic ellipses yet collapsed to **`0.005–0.009` IoU** on real Sentinel-2 images, confirming that real-satellite training on `CryoSentinel-GLOF v3` is essential.
 
-Most satellite cryosphere studies evaluate models using random pixel or random image splits, which leak valley-specific moraine reflectance, terrain shadow geometry, and lake turbidity into the test set. **This project enforces strict Spatial Leave-One-Basin-Out Cross-Validation (LOBO-CV)** using an **Encoder–Decoder U-Net CNN**:
+2. **Real Satellite Ice-Off & Real ERA5 Weather Forecasting (`87,660` Real Daily Rows)**
+   - Tested on **100% real MODIS observed ice break-up dates** (Wang & Feng 2022, `std = 42.1 days`) + **real ECMWF ERA5 daily weather** (`2002–2020`), `HistGBDT` predicts unseen future years (`2016–2020`) within **`11.2 days` MAE (`R² = 0.888`)** — beating both persistence (`18.7 days`, `R² = 0.673`) and linear Ridge (`18.2 days`, `R² = 0.739`).
+   - On completely unseen real lakes (4-Fold Spatial CV), `HistGBDT` retains solid predictive skill (`R² = 0.537`) while linear Ridge fails (`R² = -0.476`), exposing **cross-divide climate shift** between southern monsoon valleys and the arid Tibetan Plateau.
 
-- **Architecture:** Multi-band **U-Net (Encoder–Decoder CNN)** with multi-scale skip connections (`ResNet-34` / modular U-Net blocks + combined `Dice + Focal` loss) segmenting `0 = Land/Moraine`, `1 = Open Water`, and `2 = Lake Ice/Snow` from Sentinel-2 L2A optical bands (`B2, B3, B4, B8, B11`) and physical elevation/thermal context.
-- **Spatial Generalization:** Trained on seen river basins (e.g., `Koshi + Karnali + Transboundary-HMA`) and tested on a **completely held-out river basin** (e.g., `Gandaki`), rotating across all basins to prove generalization to **unseen Himalayan valleys and elevation bands**.
-- **Cryosphere & Hydrological Coupling:** Connects U-Net `open_water_fraction` and lake ice cover (`Final_LIC`) with strictly leak-free physical ERA5-Land degree-day (`TDD`, `FDD`), ice-albedo (`solar_radiation * (1 - Final_LIC_lag1)`), and seasonal anomaly features (`MAM` temperature & `DJF` snowfall vs. `2002–2010` baselines).
-
----
-
-## System Architecture
-
-```mermaid
-flowchart LR
-    subgraph S1["1. Open Data & GEE Ingestion"]
-        A["LI-CCR & Figshare MODIS\n(2002-2024 Phenology)"]
-        B["HMA 2016/2022 & Nepal 2023\nGlacial Lake Inventories"]
-        C["ERA5-Land Daily Reanalysis\n(5 km Centroid Buffers)"]
-        D["Sentinel-2 L2A Patches\n(B2, B3, B4, B8, B11)"]
-    end
-
-    subgraph S2["2. Spatial Alignment & Features"]
-        E["Central Himalaya Filter\n200 Lakes (102 Glacial, 98 Alpine)\nExpansion Rate (2016 -> 2022)"]
-        F["Leak-Free Cryosphere Panels\nPre-Breakup TDD/FDD, Albedo,\nMAM Temp & DJF Snow Anomalies"]
-        G["3-Class Weak Supervision\n0: Land | 1: Water | 2: Ice"]
-    end
-
-    subgraph S3["3. U-Net + Spatial LOBO-CV"]
-        H["U-Net Encoder-Decoder CNN\n(Multi-Scale Skip Connections)"]
-        I["Leave-One-Basin-Out Rotation\nKoshi <-> Gandaki <-> Karnali\n<-> Transboundary-HMA"]
-    end
-
-    subgraph S4["4. Forecasting & Decision Support"]
-        J["Held-Out Valley & Elevation\nmIoU, Dice & OWF MAE"]
-        K["Ice-Off Shift (BUE_doy) &\nPre-Monsoon Runoff Simulator\n(CLI + 3-Tab Streamlit App)"]
-    end
-
-    A & B --> E
-    E & C --> F
-    E & D --> G
-    G --> H --> I --> J
-    F & J --> K
-```
+3. **Earlier Thaw, Fast-Growing Glacial Lakes & `+2 °C` Warming Impact (`200` Central Himalaya Lakes)**
+   - **Earlier Melting:** Spring ice break-up shifted **`~9.7 days` earlier** over two decades (`May 11 → May 1`).
+   - **Rapid Glacial Lake Growth (`2016 → 2022`):** Proglacial lakes grew **`+7.5% to +8.9%`** across Nepal's basins — led by **Lower Barun (`+17.6%`)**, **Imja Tsho (`+13.3%`)**, **Tsho Rolpa (`+9.1%`)**, and **Thulagi (`+4.4%`)** *(while tectonic lakes like Rara and Paiku Tso remained stable)*.
+   - **Under `+2.0 °C` Warming & `-15%` Winter Snow:** High-risk glacial lakes thaw another **`6–9 days` earlier** and release up to **`+23%` more pre-monsoon meltwater** (e.g., Tsho Rolpa: Apr 22 &rarr; Apr 16, `+14.5 mm` runoff).
 
 ---
 
-## Study Domain & Dataset Scale (`2002–2024`)
+## Real-World Accuracy Summary
 
-> **GitHub Data Policy:** Raw CSV/GeoPackage files, `.parquet` panels, `.npy`/`.tif` satellite patches, and trained `.pt`/`.pkl` weights are **strictly excluded via [`.gitignore`](.gitignore)**—only reproducible source code, configurations, and unit tests are tracked in Git.
+### 1. Real Sentinel-2 Glacial Lake Segmentation (`937` Real 10 m Chips, Kaggle `GPU T4 x2`)
 
-| Dataset Artifact (Local / Kaggle) | Scope & Contents | Scale | Temporal Span |
-| :--- | :--- | ---: | :--- |
-| `data/processed/himalayan_lakes_meta.parquet` | `102` strictly glacial lakes + `98` alpine lakes (`Koshi: 46`, `Gandaki: 35`, `Karnali: 30`, `Transboundary-HMA: 89`) with `2016->2022` expansion rates | `200` lakes | `2016`, `2022`, `2023` |
-| `data/processed/era5_daily.parquet` | 8 daily ERA5-Land variables (`temp_2m`, `min/max`, `precip`, `snowfall`, `solar`, `snowmelt`, `runoff`) | `1,680,200` rows | `2002–2024` (23 yrs) |
-| `data/processed/daily_panel.parquet` | Sub-monthly lake ice cover (`Final_LIC`) + lagged 7d/30d rolling & degree-day features | `188,600` rows | `2002–2024` (23 yrs) |
-| `data/processed/annual_panel.parquet` | Leak-free pre-breakup predictors + targets `BUE_doy` & `premonsoon_runoff_anomaly` | `4,600` lake-yrs | Train `02–18` \| Val `19–20` \| Test `21–24` |
+| Held-Out Unseen Himalayan Region | Chips | NDWI Formula IoU (Dice) | `optical_5` U-Net IoU (Dice) | **`physics_7` U-Net (`S2+NDWI+DEM`) IoU (Dice)** | `physics_7` Recall |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Western Himalaya** | 217 | `0.599` (`0.749`) | **`0.787`** (`0.881`) | `0.745` (`0.854`) | `82.8%` |
+| **Central Himalaya *(Nepal — Blind)*** | 240 | `0.812` (`0.896`) | `0.771` (`0.871`) | **`0.831` (`0.908`)** | **`98.1%`** |
+| **Eastern Himalaya** *(cloudiest/steepest)* | 240 | `0.443` (`0.614`) | **`0.604`** (`0.753`) | `0.585` (`0.738`) | `62.1%` |
+| **Tibetan Plateau** *(Transboundary-HMA)* | 240 | `0.499` (`0.666`) | `0.750` (`0.857`) | **`0.764` (`0.866`)** | **`94.6%`** |
+| **4-Region Unseen Mean** | **937** | **`0.588` (`0.731`)** | **`0.728` (`0.840`)** | **`0.731` (`0.842`)** | **`84.4%`** |
 
-Full licensing audit (`CC BY 4.0` & Copernicus Open Licence) and academic citations are documented in **[`docs/DATASETS.md`](docs/DATASETS.md)**.
+### 2. Real MODIS + Real ECMWF ERA5 Ice-Off Forecasting (`2002–2020`)
+
+| Test Split (Zero Synthetic Data) | Persistence Baseline | Linear Ridge | **`HistGBDT` (Ours)** |
+| :--- | :---: | :---: | :---: |
+| **Unseen Future Years (`2016–2020`)** | MAE `18.7 d` ($R^2 = 0.673$) | MAE `18.2 d` ($R^2 = 0.739$) | **MAE `11.2 d` ($R^2 = 0.888$)** |
+| **Unseen Real Lakes (4-Fold Spatial CV)** | — | MAE `45.3 d` ($R^2 = -0.476$) | **MAE `22.7 d` ($R^2 = 0.537$)** |
+
+### 3. `+2.0 °C` Warming & `-15%` Snowfall Projections on Iconic Himalayan Lakes
+
+| Lake (Basin & Elevation) | `2016→2022` Growth | Ice-Off Shift | Pre-Monsoon Runoff Shift | Risk Tier |
+| :--- | :---: | :---: | :---: | :--- |
+| **Tsho Rolpa** (Koshi, `4,580 m`) | `+9.1%` | Apr 22 &rarr; **Apr 16** (`-5.8 d`) | **`+14.5 mm` (`+23.0%`)** | **High** |
+| **Imja Tsho** (Koshi, `5,010 m`) | `+13.3%` | May 02 &rarr; **Apr 25** (`-6.6 d`) | `+0.5 mm` (`+1.4%`) | **High** |
+| **Thulagi Lake** (Gandaki, `4,050 m`) | `+4.4%` | Apr 13 &rarr; **Apr 04** (`-8.7 d`) | **`+9.8 mm` (`+7.8%`)** | **High** |
+| **Paiku Tso** (Transboundary, `4,590 m`) | `-0.5%` | Apr 16 &rarr; **Apr 12** (`-4.5 d`) | `+15.3 mm` (`+24.7%`) | Low (Stable) |
 
 ---
 
-## Spatial Leave-One-Basin-Out Cross-Validation (LOBO-CV)
+## Core Components
 
-Every lake and Sentinel-2 patch is grouped strictly by river basin so **zero observations from the test valley ever enter training or validation**:
-
-| Fold | Training Basins (Seen Valleys) | Held-Out Test Basin (Unseen Valley) | Elevation Regime | mIoU *(Pending Kaggle Run)* | Ice Dice/F1 | OWF MAE |
-| :--- | :--- | :--- | :--- | :---: | :---: | :---: |
-| **Fold 1** | `Koshi` + `Karnali` + `Transboundary-HMA` | **`Gandaki`** (`35` lakes, e.g., *Thulagi, Tilicho*) | `4,050–4,920 m` | *TBD* | *TBD* | *TBD* |
-| **Fold 2** | `Gandaki` + `Karnali` + `Transboundary-HMA` | **`Koshi`** (`46` lakes, e.g., *Tsho Rolpa, Imja, Lower Barun*) | `4,550–5,050 m` | *TBD* | *TBD* | *TBD* |
-| **Fold 3** | `Koshi` + `Gandaki` + `Transboundary-HMA` | **`Karnali`** (`30` lakes, e.g., *Rara, Phoksundo*) | `2,990–4,800 m` | *TBD* | *TBD* | *TBD* |
-| **Fold 4** | `Koshi` + `Gandaki` + `Karnali` | **`Transboundary-HMA`** (`89` lakes, e.g., *Paiku Tso, Galong Co*) | `4,590–5,484 m` | *TBD* | *TBD* | *TBD* |
-| **Mean ± SD** | **All 4 Spatial Folds** | **Unseen Himalayan Basins** | **`2,990–5,484 m`** | *TBD* | *TBD* | *TBD* |
-
----
-
-## Repository Structure
-
-```text
-himalayan-lake-ice-phenology/
-├── configs/
-│   └── config.yaml                  # Single source of truth (spatial bbox, splits, U-Net & ML hyperparams)
-├── docs/
-│   └── DATASETS.md                  # Open-data copyright audit & academic citations
-├── src/
-│   ├── pipeline.py                  # Ordered Stage 1 -> 5 CLI pipeline orchestrator
-│   ├── utils/
-│   │   ├── config.py                # YAML loader & schema validation
-│   │   └── logger.py                # Structured console/JSON logging helper
-│   ├── data/
-│   │   ├── catalog.py               # Dataset registry & open-license guard
-│   │   ├── ingestion.py             # Bounding-box & river-basin spatial filters
-│   │   ├── download_and_curate.py   # Stage 1: Open dataset curation (200 lakes, 188.6k rows)
-│   │   ├── filter_lakes.py          # Stage 2: Basin tagging & 2016->2022 expansion rates
-│   │   └── extract_era5_gee.py      # Stage 3: GEE ERA5-Land batch extractor (yearly chunks + resume)
-│   ├── segmentation/
-│   │   └── sentinel_water_ice.py    # Stage 4: Sentinel-2 5-band patches, NDWI/NDSI masks & U-Net wrapper
-│   ├── features/
-│   │   └── build_features.py        # Stage 5: Leak-free TDD/FDD, lagged rolling & anomaly panels
-│   ├── models/                      # Stage 6 (Next): U-Net LOBO-CV trainer & phenology models
-│   └── inference/                   # Stage 7 (Planned): Warming & snowfall scenario CLI
-├── app/                             # Interactive 3-tab Streamlit dashboard (Planned)
-├── notebooks/                       # Self-contained Kaggle GPU training notebooks (Planned)
-├── tests/                           # 30 unit & anti-leakage tests (pytest)
-├── pyproject.toml                   # Python 3.11+, pytest & ruff configuration
-└── requirements.txt                 # Project dependencies
-```
+- **Model & Pipeline Code:** `src/models/unet.py`, `src/models/eval_real_s2.py`, `src/models/train_unet_lobo.py`, `src/models/train_tabular.py`, `src/features/build_features.py`, `src/pipeline.py`.
+- **Warming Simulator CLI & Dashboard:** `src/inference/predict.py` and 3-tab interactive Streamlit app (`app/streamlit_app.py`: Basin Map, Real U-Net Galleries & 22-Yr Trends, Warming Simulator).
+- **Quality & Safety:** 45 unit/anti-leakage tests (`tests/`), GitHub Actions CI (`.github/workflows/ci.yml`), `Dockerfile`, and strict `.gitignore` *(datasets, `.pt`/`.pkl` weights, training `.ipynb` notebooks, and secrets stay strictly local and are excluded from Git)*.
 
 ---
 
 ## Quickstart
 
-### 1. Environment Setup
 ```bash
-git clone https://github.com/gaurab854/himalayan-lake-ice-phenology.git
-cd himalayan-lake-ice-phenology
-python -m venv .venv
-# Windows PowerShell:
-.\.venv\Scripts\Activate.ps1
+# 1. Setup & run smoke pipeline + all 45 unit/anti-leakage tests
 pip install -r requirements.txt
-```
-
-### 2. Run Smoke-Test Pipeline & Unit Tests (No External Data Needed)
-Generates a lightweight 5-lake fixture (*Tsho Rolpa, Imja Tsho, Thulagi, Rara, Paiku Tso*), verifies spatial filtering, expansion math, Sentinel-2 weak-supervision masks, and strict temporal anti-leakage checks:
-
-```bash
 python -m src.pipeline --stage all --smoke-test
 python -m pytest -v
+
+# 2. Run +2.0 C warming scenario CLI on spotlight Himalayan lakes
+python -m src.inference.predict --batch-spotlight --temp-delta 2.0 --snow-delta -15
+
+# 3. Launch 3-tab interactive dashboard
+streamlit run app/streamlit_app.py
 ```
 
-### 3. Run Full Pipeline Stages Individually
-```bash
-# Stage 2: Filter raw LI-CCR & multi-epoch inventories to Central Himalaya
-python -m src.data.filter_lakes
-
-# Stage 3: Extract daily ERA5-Land reanalysis (2002-2024, yearly chunks with resume)
-python -m src.data.extract_era5_gee
-
-# Stage 4: Export Sentinel-2 patches & generate U-Net water/ice overlays
-python -m src.segmentation.sentinel_water_ice
-
-# Stage 5: Build leak-free daily_panel.parquet & annual_panel.parquet
-python -m src.features.build_features
-```
+*(Local training notebooks, trained `.pt`/`.pkl` weights, and raw/processed datasets remain private on local storage and are excluded via `.gitignore`.)*
 
 ---
 
-## Roadmap Progress
+## Open Data Citations & License
 
-- [x] **Phase 1:** Modular Python 3.11+ scaffold, `config.yaml`, structured logger, and open-data license audit (`CC BY 4.0`).
-- [x] **Phase 2:** Central Himalaya spatial filtering (`200` lakes across 4 basins), `2016–2022` expansion rates, and `2002–2024` ERA5-Land daily extraction (`1.68M` rows).
-- [x] **Phase 3:** Baseline Sentinel-2 5-band water/ice segmentation module and leak-free cryosphere feature panels (`30/30` tests passing).
-- [ ] **Phase 4 (Next — Step 1 & 2):** Multi-basin Sentinel-2 seasonal patch dataset (`build_basin_patches.py`) + configurable **U-Net Encoder–Decoder CNN** (`src/models/unet.py` with `Dice + Focal` loss).
-- [ ] **Phase 5 (Step 3 & 4):** **Spatial Leave-One-Basin-Out CV Trainer** (`src/models/train_unet_lobo.py`) rotating across `Koshi`, `Gandaki`, `Karnali`, and `Transboundary-HMA` + self-contained **Kaggle GPU Notebook**.
-- [ ] **Phase 6 (Step 5 & 6):** Climate-warming counterfactual CLI (`src/inference/predict.py`), 3-tab Streamlit simulator (`app/streamlit_app.py`), `Dockerfile`, and GitHub Actions CI.
-
----
-
-## Key Dataset Citations
-
-1. **Wang, X., & Feng, L. (2022).** *Global annual lake ice phenological dataset 1861–2099*. Figshare (`CC BY 4.0`). https://doi.org/10.6084/m9.figshare.19424801
-2. **ICIMOD (2020).** *Potentially dangerous glacial lakes in the Koshi, Gandaki, and Karnali river basins*. ICIMOD RDS (`CC BY 4.0`). https://doi.org/10.26066/RDS.1971950
-3. **Science Data Bank (2023).** *A dataset of glacial lakes in Nepal in 2023* (`CC BY 4.0`). https://www.scidb.cn/en/detail?dataSetId=adacc7492eb146f58732f14dab728689
-4. **Shrestha, F., et al. (2023).** *A comprehensive and version-controlled database of glacial lake outburst floods in High Mountain Asia*. Earth System Science Data, 15(9), 3941–3961 (`CC BY 4.0`). https://doi.org/10.5194/essd-15-3941-2023
-5. **Muñoz Sabater, J. (2019).** *ERA5-Land hourly/daily data from 1950 to present*. Copernicus Climate Change Service (C3S) / Google Earth Engine (`ECMWF/ERA5_LAND/DAILY_AGGR`).
-
----
-
-## License
-
-Released under the **MIT License** for code; external datasets retain their respective **CC BY 4.0** and **Copernicus Open Access** licenses.
+- **CryoSentinel-GLOF v3:** Hugging Face (`abzal-glw/cryosentinel-glof-v3`, DOI `10.57967/hf/8823`) — Sentinel-2 L2A & Copernicus 30 m DEM.
+- **MODIS Lake Ice Phenology:** Wang, X., & Feng, L. (2022), Figshare (`CC BY 4.0`, DOI `10.6084/m9.figshare.19424801`).
+- **Glacial Lake Inventories & ERA5:** ICIMOD RDS (`CC BY 4.0`), SciDB Nepal 2023 (`CC BY 4.0`), ESSD HMA GLOF DB (`CC BY 4.0`), Copernicus ERA5-Land. Full audit in [`docs/DATASETS.md`](docs/DATASETS.md).
+- **License:** MIT License for source code; external datasets keep their original open licenses.
