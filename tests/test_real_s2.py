@@ -7,6 +7,7 @@ import pandas as pd
 from src.models.eval_real_s2 import (
     compute_binary_water_metrics,
     decode_cryosentinel_chip,
+    decode_multimodal_13ch_chip,
     get_leave_one_region_out_splits,
     predict_ndwi_physics_baseline,
 )
@@ -81,3 +82,44 @@ def test_leave_one_region_out_zero_region_and_lake_leakage() -> None:
         assert tr_lakes.isdisjoint(te_lakes)
         assert va_lakes.isdisjoint(te_lakes)
         assert len(tr) + len(va) + len(te) == len(meta_df)
+
+
+def test_decode_multimodal_13ch_sar_and_slope() -> None:
+    """Verify 13-channel S2 + S1 SAR + DEM Slope decoder separates flat radar-dark water from sloped land."""
+    h, w = 32, 32
+    s2 = np.full((12, h, w), 1800, dtype=np.uint16)
+    s2[2, 8:20, 8:20] = 500
+    s2[7, 8:20, 8:20] = 100
+    s2[10, 8:20, 8:20] = 100
+
+    # Steep sloped terrain (4500m -> 4900m) with flat lake basin in center (4600m)
+    yy = np.linspace(4500, 4900, h, dtype=np.float32)[:, None]
+    dem = np.broadcast_to(yy, (h, w)).astype(np.int16).copy()
+    dem[8:20, 8:20] = 4600
+
+    # Sentinel-1 SAR dB: rough mountain (-9 dB) vs smooth radar-dark water (-22 dB) + NaN edge guard
+    s1 = np.full((2, h, w), -9.0, dtype=np.float32)
+    s1[:, 8:20, 8:20] = -22.0
+    s1[0, 0, 0] = np.nan
+
+    mask = np.zeros((h, w), dtype=np.uint8)
+    mask[8:20, 8:20] = 1
+
+    x13, y_bin = decode_multimodal_13ch_chip(
+        s2_bytes=s2.tobytes(),
+        s1_bytes=s1.tobytes(),
+        dem_bytes=dem.tobytes(),
+        mask_bytes=mask.tobytes(),
+        s2_shape=(12, h, w),
+        s1_shape=(2, h, w),
+        mask_shape=(h, w),
+    )
+
+    assert x13.shape == (13, h, w)
+    assert not np.isnan(x13).any()
+    assert float(x13.min()) >= 0.0 and float(x13.max()) <= 1.0
+    # Interior of flat lake has near-zero slope (ch 10) and much lower SAR VV (ch 11) than surrounding cliffs
+    assert float(x13[10, 14, 14]) < 0.01
+    assert float(x13[10, 2, 2]) > 0.25
+    assert float(x13[11, 14, 14]) < float(x13[11, 2, 2])
+    assert int(y_bin.sum()) == 12 * 12

@@ -50,6 +50,7 @@ def load_dashboard_data() -> dict[str, pd.DataFrame | None]:
 
     meta_p = root / cfg["lake_filtering"]["output_meta_path"]
     annual_p = root / cfg["features"]["annual_panel_path"]
+    v2_mm_p = root / "results" / "v2_multimodal_lobo_metrics.csv"
     real_s2_p = root / "results" / "real_s2_unet_lobo_metrics.csv"
     unet_lobo_p = root / "results" / "unet_lobo_metrics.csv"
     unet_elev_p = root / "results" / "unet_elevation_metrics.csv"
@@ -58,6 +59,7 @@ def load_dashboard_data() -> dict[str, pd.DataFrame | None]:
     return {
         "meta": pd.read_parquet(meta_p) if meta_p.is_file() else None,
         "annual": pd.read_parquet(annual_p) if annual_p.is_file() else None,
+        "v2_mm": pd.read_csv(v2_mm_p) if v2_mm_p.is_file() else None,
         "real_s2": pd.read_csv(real_s2_p) if real_s2_p.is_file() else None,
         "unet_lobo": pd.read_csv(unet_lobo_p) if unet_lobo_p.is_file() else None,
         "unet_elev": pd.read_csv(unet_elev_p) if unet_elev_p.is_file() else None,
@@ -138,10 +140,10 @@ def main() -> None:
 
         st.divider()
         st.subheader("Artifact Status")
+        v2_pts = list((root / "models" / "unet_v2_multimodal").glob("*.pt")) if (root / "models" / "unet_v2_multimodal").exists() else []
         real_pts = list((root / "models" / "unet_real_s2_lobo").glob("*.pt")) if (root / "models" / "unet_real_s2_lobo").exists() else []
-        unet_pts = list((root / "models" / "unet_lobo").glob("*.pt")) if (root / "models" / "unet_lobo").exists() else []
-        st.write(f"• Real Sentinel-2 U-Net Weights: **{len(real_pts)}**")
-        st.write(f"• Prototype 3-Class Weights: **{len(unet_pts)}**")
+        st.write(f"• v2 Multimodal (S2+S1 SAR) Weights: **{len(v2_pts)}**")
+        st.write(f"• v1 Real Sentinel-2 Weights: **{len(real_pts)}**")
         st.write(f"• Lakes Monitored: **{len(meta_df)}**")
         st.write(f"• Annual Panel Rows: **{len(annual_df):,}**")
 
@@ -235,8 +237,27 @@ def main() -> None:
             st.plotly_chart(fig_run, use_container_width=True)
 
         st.divider()
-        st.subheader("REAL Sentinel-2 (CryoSentinel-GLOF v3) 4-Region Spatial LOBO-CV Results")
-        if data["real_s2"] is not None:
+        st.subheader("v2 Multimodal (13-Ch Sentinel-2 + Sentinel-1 SAR + DEM Slope) — 2,400 Real Chips")
+        if data["v2_mm"] is not None:
+            st.dataframe(
+                data["v2_mm"][
+                    ["model", "fold", "held_out_region", "n_test_chips", "water_iou", "water_dice", "precision", "recall"]
+                ],
+                use_container_width=True,
+                hide_index=True,
+            )
+            v2_lc = root / "results" / "v2_multimodal_learning_curves.png"
+            if v2_lc.is_file():
+                st.image(str(v2_lc), caption="v2 Multimodal Learning Curves (4 Unseen Himalayan Regions)", use_container_width=True)
+            seg_dir = root / "results" / "segmentation"
+            v2_imgs = sorted(seg_dir.glob("v2_heldout_*.png")) if seg_dir.exists() else []
+            if v2_imgs:
+                st.subheader("v2 Cloud-Piercing Unseen Himalayan Region Galleries (S2 RGB | S1 SAR | DEM Slope | Pred)")
+                gcols = st.columns(2)
+                for idx, img_p in enumerate(v2_imgs):
+                    with gcols[idx % 2]:
+                        st.image(str(img_p), caption=img_p.stem.replace("_", " ").title(), use_container_width=True)
+        elif data["real_s2"] is not None:
             st.dataframe(
                 data["real_s2"][
                     ["model", "channel_mode", "fold", "held_out_region", "n_test_chips", "water_iou", "water_dice", "precision", "recall"]
@@ -244,19 +265,8 @@ def main() -> None:
                 use_container_width=True,
                 hide_index=True,
             )
-            real_lc = root / "results" / "real_s2_learning_curves.png"
-            if real_lc.is_file():
-                st.image(str(real_lc), caption="Real Sentinel-2 U-Net Training Convergence (4 Unseen Himalayan Regions)", use_container_width=True)
-            seg_dir = root / "results" / "segmentation"
-            real_imgs = sorted(seg_dir.glob("real_s2_heldout_*.png")) if seg_dir.exists() else []
-            if real_imgs:
-                st.subheader("Real Sentinel-2 Unseen Himalayan Region Segmentation Galleries")
-                gcols = st.columns(2)
-                for idx, img_p in enumerate(real_imgs):
-                    with gcols[idx % 2]:
-                        st.image(str(img_p), caption=img_p.stem.replace("_", " ").title(), use_container_width=True)
         else:
-            st.info("Run `notebooks/kaggle_unet_real_s2_lobo.ipynb` and extract `results/real_s2_unet_lobo_metrics.csv`.")
+            st.info("Extract Kaggle GPU outputs into `results/` to display real-satellite benchmarks.")
 
         if data["tabular"] is not None:
             st.subheader("Downstream Cryosphere Tabular Forecasting (Temporal & Spatial LOBO-CV)")

@@ -15,6 +15,7 @@ __all__: list[str] = [
     "run_unet_lobo_cv",
     "run_tabular_training",
     "decode_cryosentinel_chip",
+    "decode_multimodal_13ch_chip",
     "compute_binary_water_metrics",
     "get_leave_one_region_out_splits",
     "evaluate_checkpoint_on_parquet",
@@ -33,6 +34,7 @@ def __getattr__(name: str) -> Any:
         return run_tabular_training
     if name in {
         "decode_cryosentinel_chip",
+        "decode_multimodal_13ch_chip",
         "compute_binary_water_metrics",
         "get_leave_one_region_out_splits",
         "evaluate_checkpoint_on_parquet",

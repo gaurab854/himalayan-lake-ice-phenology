@@ -51,6 +51,7 @@ results/*
 *.onnx
 *.cbm
 *.ubj
+*.docx
 
 # Environment, Credentials & Secrets
 .env
